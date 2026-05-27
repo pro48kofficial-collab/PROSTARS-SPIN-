@@ -1,1 +1,376 @@
-# PROSTARS-SPIN-
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Блок Страйк Рулетка & Клікер</title>
+    <style>
+        :root {
+            --bg-color: #1a1a24;
+            --card-color: #242533;
+            --accent-color: #ffb703;
+            --text-color: #ffffff;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 800px;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+
+        @media (max-width: 768px) {
+            .container { grid-template-columns: 1fr; }
+        }
+
+        .panel {
+            background: var(--card-color);
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+            text-align: center;
+        }
+
+        .full-width {
+            grid-column: 1 / -1;
+        }
+
+        h2 { margin-top: 0; color: var(--accent-color); }
+
+        .balance-display {
+            font-size: 24px;
+            font-weight: bold;
+            margin-bottom: 15px;
+            background: rgba(255,255,255,0.05);
+            padding: 10px;
+            border-radius: 8px;
+        }
+
+        /* Кнопки */
+        button {
+            background: var(--accent-color);
+            color: #000;
+            border: none;
+            padding: 12px 24px;
+            font-size: 16px;
+            font-weight: bold;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: transform 0.1s, background 0.2s;
+            width: 100%;
+            margin-top: 10px;
+        }
+
+        button:active { transform: scale(0.98); }
+        button:disabled { background: #555; color: #aaa; cursor: not-allowed; }
+
+        /* Колесо */
+        .wheel-container {
+            position: relative;
+            width: 250px;
+            height: 250px;
+            margin: 0 auto 20px auto;
+        }
+
+        .wheel {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            border: 5px solid var(--accent-color);
+            background: conic-gradient(
+                #4caf50 0% 50%,     /* 1 зірка (50%) */
+                #2196f3 50% 78%,    /* 3 зірки (28%) */
+                #9c27b0 78% 98%,    /* 5 зірок (20%) */
+                #e91e63 98% 100%    /* 15 зірок 🧸 (2%) */
+            );
+            transition: transform 4s cubic-bezier(0.1, 0.8, 0.1, 1);
+        }
+
+        .pointer {
+            position: absolute;
+            top: -10px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 0;
+            height: 0;
+            border-left: 15px solid transparent;
+            border-right: 15px solid transparent;
+            border-top: 25px solid #fff;
+            z-index: 10;
+        }
+
+        /* Промокоди та інвентар */
+        input[type="text"] {
+            width: calc(100% - 24px);
+            padding: 10px;
+            border-radius: 6px;
+            border: 1px solid #444;
+            background: #15151e;
+            color: #fff;
+            font-size: 16px;
+            text-align: center;
+        }
+
+        .inventory-list, .log-list {
+            text-align: left;
+            max-height: 150px;
+            overflow-y: auto;
+            background: #15151e;
+            padding: 10px;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+
+        .inventory-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 5px 0;
+            border-bottom: 1px solid #242533;
+        }
+
+        .inventory-item:last-child { border: none; }
+        
+        .inv-btn {
+            width: auto;
+            padding: 4px 8px;
+            font-size: 12px;
+            margin: 0 2px;
+        }
+        .btn-sell { background: #e53935; color: white; }
+        .btn-withdraw { background: #4caf50; color: white; }
+
+        /* Модальне вікно виграшу */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8);
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+        .modal-content {
+            background: var(--card-color);
+            padding: 30px;
+            border-radius: 12px;
+            text-align: center;
+            border: 2px solid var(--accent-color);
+            max-width: 300px;
+            width: 100%;
+        }
+        #win-text { font-size: 22px; font-weight: bold; margin-bottom: 20px; }
+    </style>
+</head>
+<body>
+
+    <h1 style="color: var(--accent-color); margin-bottom: 5px;">🎰 Квік-Рулетка</h1>
+    <p style="margin-top: 0; color: #888;">Збирай квитки, крути колесо та отримуй зірки!</p>
+
+    <div class="container">
+        
+        <div class="panel">
+            <h2>Клікер</h2>
+            <div class="balance-display">🎟️ Квитки: <span id="tickets-bal">0.000</span></div>
+            <button id="click-btn" style="height: 100px; font-size: 20px;">КЛІК! (+0.001 🎟️)</button>
+        </div>
+
+        <div class="panel">
+            <h2>Колесо Фортуни</h2>
+            <div class="wheel-container">
+                <div class="pointer"></div>
+                <div class="wheel" id="wheel"></div>
+            </div>
+            <button id="spin-btn" onclick="spinWheel()">Крутити за 5 🎟️</button>
+        </div>
+
+        <div class="panel">
+            <h2>Промокоди</h2>
+            <input type="text" id="promo-input" placeholder="Введіть промокод...">
+            <button onclick="claimPromo()">Активувати</button>
+            <p id="promo-msg" style="font-size: 14px; margin-top: 10px;"></p>
+        </div>
+
+        <div class="panel">
+            <h2>Мій Інвентар</h2>
+            <div class="inventory-list" id="inventory-container">
+                <div style="color: #666; text-align: center;">Тут поки порожньо...</div>
+            </div>
+        </div>
+
+    </div>
+
+    <div class="modal" id="win-modal">
+        <div class="modal-content">
+            <h2>🎉 Виграш!</h2>
+            <div id="win-text"></div>
+            <button onclick="collectPrize()">Забрати приз в інвентар</button>
+        </div>
+    </div>
+
+    <script>
+        // Ініціалізація даних (збереження в пам'яті браузера)
+        let tickets = parseFloat(localStorage.getItem('tickets')) || 0.0;
+        let inventory = JSON.parse(localStorage.getItem('inventory')) || [];
+        let usedPromos = JSON.parse(localStorage.getItem('usedPromos')) || [];
+        let currentPrize = null;
+        let isSpinning = false;
+
+        // База промокодів
+        const promoCodes = {
+            'PROSTARS': 5, 'PRO': 5, 'STARS': 5, 'TELEGRAM': 5, 'BEAR': 5, 'TOP': 5, 'ROULETTE': 5,
+            'P54G@67': 50, 'P54G@6023H': 145
+        };
+
+        // Оновлення інтерфейсу
+        function updateUI() {
+            document.getElementById('tickets-bal').innerText = tickets.toFixed(3);
+            document.getElementById('spin-btn').disabled = tickets < 5 || isSpinning;
+            renderInventory();
+        }
+
+        // Клікер
+        document.getElementById('click-btn').addEventListener('click', () => {
+            tickets += 0.001;
+            saveData();
+            updateUI();
+        });
+
+        // Промокоди
+        function claimPromo() {
+            const input = document.getElementById('promo-input').value.trim();
+            const msg = document.getElementById('promo-msg');
+
+            if (usedPromos.includes(input)) {
+                msg.style.color = '#e53935';
+                msg.innerText = 'Цей промокод вже використано!';
+                return;
+            }
+
+            if (promoCodes.hasOwnProperty(input)) {
+                const reward = promoCodes[input];
+                tickets += reward;
+                usedPromos.push(input);
+                saveData();
+                updateUI();
+                msg.style.color = '#4caf50';
+                msg.innerText = `Успішно! Додано +${reward} 🎟️`;
+                document.getElementById('promo-input').value = '';
+            } else {
+                msg.style.color = '#e53935';
+                msg.innerText = 'Невірний промокод!';
+            }
+        }
+
+        // Логіка рулетки (рандом по відсотках)
+        function getPrize() {
+            const rand = Math.random() * 100;
+            
+            if (rand < 50) return { name: '1 ⭐', deg: 90 };          // 50% (центр зеленого сектора)
+            if (rand < 78) return { name: '3 ⭐', deg: 230 };         // 28% (центр синього сектора)
+            if (rand < 98) return { name: '5 ⭐', deg: 316 };         // 20% (центр фіолетового сектора)
+            return { name: '15 ⭐ (🧸)', deg: 356 };                  // 2%  (центр рожевого сектора)
+        }
+
+        function spinWheel() {
+            if (tickets < 5 || isSpinning) return;
+
+            tickets -= 5;
+            isSpinning = true;
+            updateUI();
+
+            const wheel = document.getElementById('wheel');
+            const prize = getPrize();
+            currentPrize = prize.name;
+
+            // Робимо мінімум 5 повних обертів + кут сектора призу (колесо крутиться в протилежну сторону для стрілки зверху)
+            const totalDeg = 3600 - prize.deg; 
+
+            wheel.style.transform = `rotate(${totalDeg}deg)`;
+
+            setTimeout(() => {
+                // Показуємо вікно виграшу
+                document.getElementById('win-text').innerText = prize.name;
+                document.getElementById('win-modal').style.display = 'flex';
+                
+                // Скидаємо стилі колеса для наступного разу без візуального смикання
+                wheel.style.transition = 'none';
+                wheel.style.transform = `rotate(${360 - prize.deg}deg)`;
+                setTimeout(() => { wheel.style.transition = 'transform 4s cubic-bezier(0.1, 0.8, 0.1, 1)'; }, 50);
+
+                isSpinning = false;
+                saveData();
+                updateUI();
+            }, 4000);
+        }
+
+        // Забрати приз в інвентар
+        function collectPrize() {
+            if (currentPrize) {
+                inventory.push({ id: Date.now(), name: currentPrize });
+                currentPrize = null;
+                document.getElementById('win-modal').style.display = 'none';
+                saveData();
+                updateUI();
+            }
+        }
+
+        // Відображення інвентаря
+        function renderInventory() {
+            const container = document.getElementById('inventory-container');
+            if (inventory.length === 0) {
+                container.innerHTML = '<div style="color: #666; text-align: center;">Тут поки порожньо...</div>';
+                return;
+            }
+
+            container.innerHTML = '';
+            inventory.forEach(item => {
+                const div = document.createElement('div');
+                div.className = 'inventory-item';
+                div.innerHTML = `
+                    <span>${item.name}</span>
+                    <div>
+                        <button class="inv-btn btn-withdraw" onclick="actionItem(${item.id}, 'виведено')">Вивести</button>
+                        <button class="inv-btn btn-sell" onclick="actionItem(${item.id}, 'продано за 2 🎟️', true)">Продати</button>
+                    </div>
+                `;
+                container.appendChild(div);
+            });
+        }
+
+        // Дії з інвентарем (вивести/продати)
+        function actionItem(id, actionText, isSell = false) {
+            if (isSell) {
+                tickets += 2; // даємо 2 квитки за продаж будь-якого призу
+            }
+            inventory = inventory.filter(item => item.id !== id);
+            alert(`Предмет успішно ${actionText}!`);
+            saveData();
+            updateUI();
+        }
+
+        // Збереження даних в LocalStorage браузера
+        function saveData() {
+            localStorage.setItem('tickets', tickets);
+            localStorage.setItem('inventory', JSON.stringify(inventory));
+            localStorage.setItem('usedPromos', JSON.stringify(usedPromos));
+        }
+
+        // Перший запуск
+        updateUI();
+    </script>
+</body>
+  </html>
+  
